@@ -4,9 +4,13 @@ use clap::{Parser, Subcommand, ValueEnum};
 #[derive(Debug, Parser)]
 #[command(name = "nimbux", version, about, propagate_version = true)]
 pub struct Cli {
-    /// Cloud provider to target
-    #[arg(short, long, global = true, value_enum)]
+    /// Cloud provider to target (can also be set with NIMBUX_PROVIDER)
+    #[arg(short, long, global = true, value_enum, env = "NIMBUX_PROVIDER")]
     pub provider: Option<Provider>,
+
+    /// Print the native CLI command instead of running it
+    #[arg(long, global = true)]
+    pub dry_run: bool,
 
     #[command(subcommand)]
     pub command: Command,
@@ -38,6 +42,19 @@ pub enum ComputeCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum StorageCommand {
-    /// List storage buckets
-    List,
+    /// List buckets, or the objects inside a bucket when PATH is given
+    ///
+    /// PATH formats:
+    ///   aws:   my-bucket[/prefix]  or  s3://my-bucket[/prefix]
+    ///   gcp:   my-bucket[/prefix]  or  gs://my-bucket[/prefix]
+    ///   azure: account[/container[/prefix]]
+    #[command(verbatim_doc_comment)]
+    List {
+        /// Bucket (and optional prefix) to list objects from
+        path: Option<String>,
+
+        /// List every object under PATH, not just the top level
+        #[arg(short, long, requires = "path")]
+        recursive: bool,
+    },
 }
