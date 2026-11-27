@@ -83,6 +83,69 @@ impl CloudProvider for Azure {
             .arg("--output")
             .arg("table"))
     }
+
+    /// `az storage container create --account-name a --name c`.
+    ///
+    /// The closest thing to a bucket in Azure is a *container*, so the target
+    /// is `account/container`. Creating the storage account itself needs a
+    /// resource group, SKU, etc., which is out of scope here.
+    fn storage_create(
+        &self,
+        bucket: &str,
+        region: Option<&str>,
+    ) -> Result<CliCommand, NimbuxError> {
+        if region.is_some() {
+            return Err(NimbuxError::InvalidArgument(
+                "--region is not supported on Azure: a container always lives \
+                 in its storage account's region"
+                    .to_string(),
+            ));
+        }
+        let (account, container) = parse_container(bucket)?;
+        Ok(container_cmd("create", account, container))
+    }
+
+    /// `az storage container delete --account-name a --name c`.
+    ///
+    /// Azure deletes a container *with all its blobs* and has no "only if
+    /// empty" mode, so nimbux requires `--force` to make that explicit.
+    fn storage_delete(&self, bucket: &str, force: bool) -> Result<CliCommand, NimbuxError> {
+        if !force {
+            return Err(NimbuxError::InvalidArgument(
+                "on Azure, deleting a container always deletes its blobs; \
+                 pass --force to confirm"
+                    .to_string(),
+            ));
+        }
+        let (account, container) = parse_container(bucket)?;
+        Ok(container_cmd("delete", account, container))
+    }
+}
+
+/// Parses `account/container` (exactly two levels).
+fn parse_container(input: &str) -> Result<(String, String), NimbuxError> {
+    let path = StoragePath::parse(input, "az")?;
+    match path.prefix {
+        Some(container) if !container.contains('/') => {
+            Ok((path.bucket, container.trim_end_matches('/').to_string()))
+        }
+        _ => Err(NimbuxError::InvalidPath(format!(
+            "`{input}` must be `account/container` on Azure"
+        ))),
+    }
+}
+
+fn container_cmd(action: &str, account: String, container: String) -> CliCommand {
+    CliCommand::new("az")
+        .arg("storage")
+        .arg("container")
+        .arg(action)
+        .arg("--account-name")
+        .arg(account)
+        .arg("--name")
+        .arg(container)
+        .arg("--auth-mode")
+        .arg("login")
 }
 
 #[cfg(test)]
@@ -115,6 +178,34 @@ mod tests {
             "az storage blob list --account-name myaccount --container-name backups \
              --prefix 2026/ --delimiter / --auth-mode login --output table"
         );
+    }
+
+    #[test]
+    fn creates_container() {
+        let cmd = Azure.storage_create("myaccount/backups", None).unwrap();
+        assert_eq!(
+            cmd.to_string(),
+            "az storage container create --account-name myaccount --name backups \
+             --auth-mode login"
+        );
+    }
+
+    #[test]
+    fn create_requires_account_and_container() {
+        assert!(Azure.storage_create("myaccount", None).is_err());
+        assert!(Azure.storage_create("myaccount/backups/x", None).is_err());
+        assert!(
+            Azure
+                .storage_create("myaccount/backups", Some("westeurope"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn delete_requires_force() {
+        assert!(Azure.storage_delete("myaccount/backups", false).is_err());
+        let cmd = Azure.storage_delete("myaccount/backups", true).unwrap();
+        assert_eq!(cmd.args[..3], ["storage", "container", "delete"]);
     }
 
     #[test]

@@ -13,6 +13,14 @@ use crate::exec::CliCommand;
 pub trait CloudProvider {
     /// List buckets (`path` is `None`) or objects inside a bucket.
     fn storage_list(&self, path: Option<&str>, recursive: bool) -> Result<CliCommand, NimbuxError>;
+
+    /// Create a bucket, optionally in a specific region/location.
+    fn storage_create(&self, bucket: &str, region: Option<&str>)
+    -> Result<CliCommand, NimbuxError>;
+
+    /// Delete a bucket. With `force`, delete its contents first; without it,
+    /// the native CLI refuses to delete a non-empty bucket.
+    fn storage_delete(&self, bucket: &str, force: bool) -> Result<CliCommand, NimbuxError>;
 }
 
 /// Returns the implementation for the selected provider.
@@ -70,6 +78,18 @@ impl StoragePath {
         })
     }
 
+    /// Like `parse`, but only accepts a bucket name (no prefix). Used by
+    /// commands that act on the bucket itself, such as create/delete.
+    pub fn parse_bucket(input: &str, scheme: &str) -> Result<Self, NimbuxError> {
+        let path = Self::parse(input, scheme)?;
+        if path.prefix.is_some() {
+            return Err(NimbuxError::InvalidPath(format!(
+                "`{input}` must be a bucket name, without a prefix"
+            )));
+        }
+        Ok(path)
+    }
+
     /// Renders the path back as a URI, e.g. `s3://bucket/prefix`.
     pub fn to_uri(&self, scheme: &str) -> String {
         match &self.prefix {
@@ -115,6 +135,12 @@ mod tests {
     fn rejects_empty_bucket() {
         assert!(StoragePath::parse("s3://", "s3").is_err());
         assert!(StoragePath::parse("/prefix", "s3").is_err());
+    }
+
+    #[test]
+    fn parse_bucket_rejects_prefix() {
+        assert!(StoragePath::parse_bucket("s3://my-bucket/", "s3").is_ok());
+        assert!(StoragePath::parse_bucket("my-bucket/logs", "s3").is_err());
     }
 
     #[test]

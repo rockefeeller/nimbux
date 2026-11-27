@@ -18,6 +18,10 @@ pub enum NimbuxError {
     },
     /// The user passed a path we can't interpret for the chosen provider.
     InvalidPath(String),
+    /// A flag/option combination that doesn't make sense for the provider.
+    InvalidArgument(String),
+    /// The user answered "no" to a confirmation prompt.
+    Aborted,
     /// Any other I/O error while spawning the process.
     Io(std::io::Error),
 }
@@ -40,6 +44,8 @@ impl fmt::Display for NimbuxError {
                 None => write!(f, "`{program}` was terminated by a signal"),
             },
             NimbuxError::InvalidPath(msg) => write!(f, "invalid path: {msg}"),
+            NimbuxError::InvalidArgument(msg) => write!(f, "{msg}"),
+            NimbuxError::Aborted => write!(f, "aborted"),
             NimbuxError::Io(err) => write!(f, "I/O error: {err}"),
         }
     }

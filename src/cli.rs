@@ -57,4 +57,28 @@ pub enum StorageCommand {
         #[arg(short, long, requires = "path")]
         recursive: bool,
     },
+
+    /// Create a bucket (on Azure: a container, given as account/container)
+    Create {
+        /// Bucket name, e.g. my-bucket or s3://my-bucket
+        bucket: String,
+
+        /// Region/location for the bucket (aws: --region, gcp: --location)
+        #[arg(long)]
+        region: Option<String>,
+    },
+
+    /// Delete a bucket (on Azure: a container, given as account/container)
+    Delete {
+        /// Bucket name, e.g. my-bucket or s3://my-bucket
+        bucket: String,
+
+        /// Also delete every object in the bucket
+        #[arg(short, long)]
+        force: bool,
+
+        /// Don't ask for confirmation
+        #[arg(short, long)]
+        yes: bool,
+    },
 }
